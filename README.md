@@ -1,8 +1,8 @@
-<img alt="An overhead research desk with a notebook, scatterplot, and laptop." src="assets/research-table.png">
-
-**Second-year Data Science & AI student at Leiden University.**  
-Interested in how intelligent systems learn, reason, act, and meet the people using them.
-
-
-
-*Following questions, not a fixed destination.*
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Assem130/Assem130/output/leiden.gif" width="352" alt="Twin Leiden canal houses reflecting live weather, moon phase, and recent GitHub activity" />
+  <br />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Assem130/Assem130/output/caption-dark.svg" />
+    <img src="https://raw.githubusercontent.com/Assem130/Assem130/output/caption-light.svg" alt="Current Leiden weather" />
+  </picture>
+</p>
