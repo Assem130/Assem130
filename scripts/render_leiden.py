@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from html import escape
 from zoneinfo import ZoneInfo
 
+from astronomy import MoonPhase, Time
 from PIL import Image
 
 W, H = 176, 158
@@ -74,7 +75,7 @@ def fetch_leiden_weather():
         sunset = daily.get("sunset", [None])[0]
         return {
             "temp": float(cur.get("temperature_2m", 10.0)),
-            "code": int(cur.get("weather_code", 0)),
+            "code": int(cur["weather_code"]),
             "is_day": bool(cur.get("is_day", 0)),
             "cloud": int(cur.get("cloud_cover", 40)),
             "precip": float(cur.get("precipitation", 0.0)),
@@ -83,6 +84,8 @@ def fetch_leiden_weather():
             "sunset": sunset,
         }
     except Exception as exc:
+        if os.getenv("GITHUB_ACTIONS"):
+            raise
         print(f"warn: open-meteo fetch failed ({exc}); using fallback", file=sys.stderr)
         now = datetime.now(LEIDEN_TZ)
         return {
@@ -100,6 +103,8 @@ def fetch_leiden_weather():
 def fetch_recent_commits(username, token):
     """Return 11 intensity values (0, 1, or 2) ordered most-recent day first."""
     if not token:
+        if os.getenv("GITHUB_ACTIONS"):
+            raise RuntimeError("Missing GITHUB_TOKEN for live contribution data")
         return [1, 0, 1, 2, 0, 1, 0, 1, 0, 0, 1]
 
     query = """
@@ -131,12 +136,16 @@ def fetch_recent_commits(username, token):
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             body = json.loads(resp.read().decode("utf-8"))
+        if body.get("errors"):
+            raise RuntimeError(body["errors"][0]["message"])
         weeks = body["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
         days = [d for w in weeks for d in w["contributionDays"]]
+        if not days:
+            raise ValueError("Empty contribution calendar")
         recent = list(reversed(days[-11:]))
         levels = []
         for d in recent:
-            cnt = int(d.get("contributionCount", 0))
+            cnt = int(d["contributionCount"])
             if cnt >= 3:
                 levels.append(2)
             elif cnt >= 1:
@@ -147,6 +156,8 @@ def fetch_recent_commits(username, token):
             levels.append(0)
         return levels[:11]
     except Exception as exc:
+        if os.getenv("GITHUB_ACTIONS"):
+            raise
         print(f"warn: github graphql fetch failed ({exc}); using fallback", file=sys.stderr)
         return [1, 0, 1, 2, 0, 1, 0, 1, 0, 0, 1]
 
@@ -205,9 +216,7 @@ def choose_mode(weather, now_leiden):
 
 def moon_phase_fraction(dt_utc):
     """Return moon phase in [0, 1): 0=new, 0.25=first quarter, 0.5=full, 0.75=last quarter."""
-    ref = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
-    days = (dt_utc - ref).total_seconds() / 86400.0
-    return (days % 29.53058867) / 29.53058867
+    return MoonPhase(Time.Parse(dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ"))) / 360.0
 
 
 def season_for_month(month):
@@ -1112,7 +1121,7 @@ def build_output(user, out_dir, token=None, mode_override=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--user", default=os.environ.get("GITHUB_REPOSITORY_OWNER", "Assem130"))
+    parser.add_argument("--user", default=os.environ.get("GITHUB_REPOSITORY_OWNER", "resemq"))
     parser.add_argument("--out", default="dist")
     parser.add_argument("--mode", default=None)
     args = parser.parse_args()
