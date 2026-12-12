@@ -121,6 +121,8 @@ def scene(f, state, houses):
         t = 0.56 + 0.32 * math.sin(phase + k)
         if kind != "clear":
             t *= 0.63
+        if kind == "cloud" and k % 5:
+            continue
         col = mix(ramp(sky, y), (255, 246, 210), t)
         dot(x, y, col)
         if k % 26 == 0:
@@ -365,7 +367,112 @@ def draw_moon(im, fraction):
             px[142 + x, 28 + y] = color
 
 
+def cloud_bank(im, phase, cover):
+    """Three depths of rainless cloud, lit from below by the last strip of daylight."""
+    weight = max(0, min(1, (cover - 45) / 55))
+    pen = ImageDraw.Draw(im, "RGBA")
+    # Keep a break over the river. Each tuple defines an anchor, a half-width and depth.
+    layers = [
+        (
+            [
+                (43, 54, 55, 7),
+                (147, 49, 32, 5),
+                (245, 54, 43, 9),
+                (367, 57, 30, 4),
+                (440, 49, 38, 6),
+            ],
+            ("#695185", "#845d91", "#b26d94", "#ff9c91"),
+            0.70,
+            2,
+        ),
+        (
+            [
+                (5, 30, 55, 21),
+                (88, 39, 22, 6),
+                (190, 26, 28, 8),
+                (235, 23, 36, 15),
+                (332, 35, 29, 8),
+                (430, 34, 68, 17),
+            ],
+            ("#302b59", "#514076", "#855e91", "#e88b9c"),
+            0.93,
+            4,
+        ),
+        (
+            [
+                (2, 7, 48, 25),
+                (64, 7, 36, 23),
+                (111, -2, 37, 17),
+                (178, -2, 39, 19),
+                (229, 3, 52, 18),
+                (295, -1, 59, 14),
+                (367, 3, 45, 22),
+                (455, 5, 66, 30),
+            ],
+            ("#1b1e44", "#292c59", "#3f3c6b", "#7c6093"),
+            0.99,
+            6,
+        ),
+    ]
+    for depth, (anchors, colors, opacity, travel) in enumerate(layers):
+        rng = random.Random(822 + depth)
+        alpha = round(255 * opacity * (0.56 + 0.44 * weight))
+        shades = [(*rgb(c[1:]), alpha) for c in colors]
+        top = [99] * W
+        bottom = [-100] * W
+        for n, (x, y, w, h) in enumerate(anchors):
+            x += round(travel * math.sin(phase + depth * 1.6 + n * 0.3))
+            w *= 0.65 + 0.35 * weight
+            h *= 0.65 + 0.35 * weight
+            for i in range(19):
+                u = rng.uniform(-1, 1)
+                cx = x + u * w * 0.94
+                cy = y + rng.uniform(-0.22, 0.25) * h
+                ry = max(1, h * (1 - abs(u) ** 1.6) ** 0.6 * rng.uniform(0.34, 1.25))
+                rx = rng.uniform(0.76, 1.68) * ry + 2
+                for xx in range(max(0, math.ceil(cx - rx)), min(W, int(cx + rx) + 1)):
+                    dy = ry * math.sqrt(max(0, 1 - ((xx - cx) / rx) ** 2))
+                    top[xx] = min(top[xx], round(cy - dy))
+                    bottom[xx] = max(bottom[xx], round(cy + dy * 0.72))
+        for x, (a, b) in enumerate(zip(top, bottom)):
+            if b < 0 or a > b:
+                continue
+            if depth == 2:
+                a = min(a, 0)
+            d = round(
+                1.5 * math.sin(x * 0.17) + math.sin(x * 0.32) + 0.5 * math.sin(x * 0.7)
+            )
+            for y in range(max(0, a), b + 1):
+                edge = b - y
+                if edge == 0 and d >= 0:
+                    ink = 3
+                elif edge <= 1 + depth + d // 2:
+                    ink = 2
+                elif edge <= 3 + depth * 2 + d + round(2 * math.cos(x * 0.095 + phase)):
+                    ink = 1
+                else:
+                    ink = 0
+                pen.point((x, y), shades[ink])
+        for i in range(100):
+            x = rng.randrange(W)
+            alt = bottom[x] - rng.randint(2, 12)
+            color = shades[rng.choice([0, 0, 1, 2])]
+            length = rng.randint(1, 11)
+            if alt > 0 and top[x] < alt and (x - 142) ** 2 + (alt - 28) ** 2 > 18**2:
+                pen.line((x, alt, x + length, alt), color[:3] + (105,))
+        for i in range(49):
+            x = rng.randrange(W)
+            y = bottom[x] + rng.randint(1, 3)
+            length = rng.randint(1, 9)
+            color = shades[rng.choice([1, 2, 2, 3])]
+            if y > 0 and (x - 142) ** 2 + (y - 28) ** 2 > 16**2:
+                pen.line((x, y, x + length, y), color)
+
+
 def clouds(im, phase, weather, kind):
+    if kind == "cloud":
+        cloud_bank(im, phase, weather["cloud"])
+        return
     if kind == "clear":
         return
     pen = ImageDraw.Draw(im, "RGBA")
